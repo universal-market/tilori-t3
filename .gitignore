@@ -1,0 +1,3 @@
+node_modules/
+/.codex/config.toml
+/.agents/plugins/tilori-t3/
