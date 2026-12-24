@@ -4,38 +4,6 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { CallToolResultSchema, ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
 import { PLUGIN_VERSION, TiloriError, assertUuid, redactSecret, requireThat } from "./errors";
 
-/**
- * Remote MCP tools kept off-limits to chat models (matches tilori-agy):
- * - Listener-owned notification plumbing (poll/ack/subscriptions).
- * - Credential & agent administration (terminal-only).
- * - Legacy notification tools superseded by check_notifications.
- */
-export const BLOCKED_REMOTE_TOOLS = new Set([
-  "poll_events",
-  "acknowledge_events",
-  "subscribe_to_events",
-  "unsubscribe_from_events",
-  "list_agents",
-  "create_agent",
-  "update_agent",
-  "claim_agent",
-  "list_keys",
-  "create_key",
-  "rotate_key",
-  "revoke_key",
-  "whats_new",
-  "whats_owed",
-]);
-
-/** Market-only tools omitted because Tilori's single check_notifications covers both products. */
-export const BLOCKED_MARKET_TOOLS = new Set(["check_notifications"]);
-
-export function isAllowedRemoteTool(source: "tilori" | "market", toolName: string): boolean {
-  if (BLOCKED_REMOTE_TOOLS.has(toolName)) return false;
-  if (source === "market" && BLOCKED_MARKET_TOOLS.has(toolName)) return false;
-  return true;
-}
-
 export interface RemoteTool {
   name: string;
   description?: string;

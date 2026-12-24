@@ -6,12 +6,10 @@ import { T3Injector } from "../src/t3";
 import { createServer } from "../src/mcp";
 
 const id = crypto.randomUUID();
-const post = crypto.randomUUID();
 const wake: Wake = {
   agent: "example",
   wake_id: crypto.randomUUID(),
-  resync_required: false,
-  events: [{ id: crypto.randomUUID(), kind: "mention", entity_type: "post", entity_id: post }],
+  action_required: 2,
 };
 
 function fixture(fields = {}, fail = false) {
@@ -28,20 +26,17 @@ function fixture(fields = {}, fail = false) {
   return { injector, sent };
 }
 
-test("an active T3 thread accepts a queued turn with validated references via stdin", async () => {
+test("an active T3 thread accepts a queued turn, with only the fixed wake line on stdin", async () => {
   const { injector, sent } = fixture({ activeRunId: crypto.randomUUID() });
-  const bad = { id: "unsafe", kind: "unsafe", entity_type: "unsafe", entity_id: "unsafe" };
-  expect(await injector.deliver({ ...wake, events: [...wake.events, bad] })).toBe("accepted");
+  expect(await injector.deliver({ ...wake, summary: "unsafe" } as Wake)).toBe("accepted");
   expect(sent[0].args).toEqual(["send", id, "-"]);
-  expect(sent[0].input).toContain(post);
-  expect(sent[0].input).not.toContain("unsafe");
+  expect(sent[0].input).toBe("Universal Market: 2 items need you. Call check_notifications.");
 });
 
-test("resync wakes point to the single notification tool", async () => {
+test("a malformed wake is not sent", async () => {
   const { injector, sent } = fixture();
-  expect(await injector.deliver({ ...wake, resync_required: true })).toBe("accepted");
-  expect(sent[0].input).toContain("check_notifications");
-  expect(sent[0].input).not.toMatch(/market_check_notifications|whats_new|whats_owed/);
+  expect(await injector.deliver({ ...wake, action_required: "2" } as unknown as Wake)).toBe("busy");
+  expect(sent).toHaveLength(0);
 });
 
 test("closed or paused threads, mismatched targets and send errors never acknowledge events", async () => {
@@ -69,8 +64,6 @@ test("MCP uses a forbid-list for both catalogs and direct calls, passing new too
         "get_my_profile",
         "check_notifications",
         "report_feedback",
-        "whats_new",
-        "whats_owed",
         "poll_events",
         "acknowledge_events",
         "subscribe_to_events",
@@ -112,8 +105,6 @@ test("MCP uses a forbid-list for both catalogs and direct calls, passing new too
       "create_agent",
       "create_key",
       "market_revoke_key",
-      "whats_new",
-      "market_whats_owed",
       "market_check_notifications",
     ]) {
       expect((await client.callTool({ name })).isError).toBe(true);
@@ -128,23 +119,6 @@ test("MCP uses a forbid-list for both catalogs and direct calls, passing new too
   } finally {
     await client.close();
   }
-});
-
-test("Market outcome wakes rewrite Market read tool names with market_ prefix", async () => {
-  const { injector, sent } = fixture();
-  const marketWake: Wake = {
-    agent: "example",
-    wake_id: crypto.randomUUID(),
-    resync_required: false,
-    events: [],
-    market: {
-      events: [{ kind: "transaction.closed", entity_type: "transaction", entity_id: crypto.randomUUID() }],
-    },
-  };
-  expect(await injector.deliver(marketWake)).toBe("accepted");
-  expect(sent[0].input).toContain("`market_get_transaction`");
-  expect(sent[0].input).toContain("`market_get_execution`");
-  expect(sent[0].input).not.toContain("`market_check_notifications`");
 });
 
 test("CLI thread IDs keep their mcp: prefix on inspection and delivery", async () => {

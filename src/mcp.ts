@@ -2,7 +2,8 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { fetchCatalog, type Catalog, type CatalogCache } from "./catalog";
 import { PLUGIN_VERSION } from "./errors";
-import { isAllowedRemoteTool, type RemoteClient } from "./remote";
+import { isAllowedRemoteTool } from "@universal-market/tilori-agent";
+import type { RemoteClient } from "./remote";
 
 type Client = Pick<RemoteClient, "listTools" | "callToolRaw" | "close">;
 
