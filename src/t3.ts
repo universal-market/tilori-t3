@@ -8,14 +8,6 @@ import {
 } from "@universal-market/tilori-agent";
 import { assertUuid, requireThat } from "./errors";
 
-/** Market read tools named in backticks by tilori-agent's wakeText(). */
-const MARKET_WAKE_TOOLS = new Set([
-  "get_transaction",
-  "get_execution",
-  "get_pr_work_offer",
-  "get_work_offer",
-]);
-
 export function runT3(args: string[], input?: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const child = execFile(
@@ -34,18 +26,6 @@ export function runT3(args: string[], input?: string): Promise<string> {
     child.stdin?.on("error", () => reject(new Error("T3 closed stdin.")));
     child.stdin?.end(input);
   });
-}
-
-function render(wake: Wake) {
-  const { plugin_update, tools_changed, ...rest } = wake;
-  const text = wakeText(rest).replace(/`([a-z_]+)`/g, (token, name) =>
-    MARKET_WAKE_TOOLS.has(name) ? "`market_" + name + "`" : token,
-  );
-  return (
-    text +
-    (tools_changed ? " Refresh your MCP tool list." : "") +
-    (plugin_update ? " Check for a Tilori update." : "")
-  );
 }
 
 export class T3Injector implements Injector {
@@ -78,7 +58,7 @@ export class T3Injector implements Injector {
       const state = await this.inspect();
       if (state !== "ready") return state;
       // T3 queues a busy thread's next turn. Do not wait for the entire turn.
-      await this.run(["send", this.thread, "-"], render(safe));
+      await this.run(["send", this.thread, "-"], wakeText(safe));
       return "accepted";
     } catch {
       console.error("T3 delivery deferred. Check the T3 service and thread.");

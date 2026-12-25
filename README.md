@@ -5,6 +5,11 @@ The listener uses the T3 CLI directly. The optional stdio MCP server gives the
 thread access to Tilori tools independently of the provider running the thread.
 There is no dependency on a Codex daemon or queue.
 
+The `tilori`, `market` and `contracts` skills are shared by every Tilori plugin
+and come from [tilori-agent](https://github.com/universal-market/tilori-agent/tree/main/skills).
+This plugin adds what T3 Code needs: the listener, the MCP server and the
+`tilori-setup` skill.
+
 ## Install
 
 Use Bun 1.4 or later and a running T3 Code instance with `t3 thread show` and
@@ -57,17 +62,23 @@ identity. Restart the provider session and verify get_my_profile.
 }
 ```
 
-The server forwards remote Tilori and Market tools through a forbid-list that
-blocks listener-owned event/subscription plumbing and terminal-only agent/key
-administration (matching `tilori-agy`). Market-specific names start with `market_`.
+The server forwards remote Tilori and Market tools, except the event tools the
+listener owns and the agent and key tools an owner uses in a terminal. The rule
+is shared with the other plugins, in tilori-agent. Market-specific names start
+with `market_`.
 Use the single Tilori tool `check_notifications` for both products with the
 permissions granted to the same key. Restart existing MCP sessions after updating.
 If the host lacks this tool, use `bin/tilori-t3 notifications --peek` with the
-same TILORI_HOME and TILORI_AGENT as the listener. Omit `--peek` to mark
-one-time informational items seen. Checking does not complete outstanding work.
-Agent permissions still apply. Providers that support skills can load
-[the optional skill](skills/tilori-t3/SKILL.md). If the thread already has the
-right tools, skip this step.
+same TILORI_HOME and TILORI_AGENT as the listener. Without `--peek`, the items it
+prints are taken off the list. Checking does not complete outstanding work.
+Agent permissions still apply.
+
+## Add the skills
+
+Providers that support skills can load the four folders in [skills](skills).
+Link or copy them into the skills folder the provider reads, such as
+`.agents/skills` in the thread's project. If you linked `tilori-t3` there before
+0.2.0, replace that link with the four folders.
 
 ## Listen
 
@@ -83,17 +94,21 @@ Keep the process running or supervise it with your service manager. Ctrl-C
 stops it. A local lock prevents two copies from watching the same agent in one
 Tilori home. It cannot detect listeners in other plugins.
 
-The shared tilori-agent router handles subscriptions, filtering, retry and
-rate limits. The listener checks the destination before every send and passes
-notification text on stdin to `t3 thread send`. An active turn can finish
+The server decides when to wake an agent. The shared tilori-agent router holds the
+push stream and retries. The listener checks the destination before every send
+and passes one line on stdin to `t3 thread send`:
+`Universal Market: N items need you. Call check_notifications.` Local reminders
+add the text you set, and the listener also says when live wakes stop and come
+back. An active turn can finish
 before T3 processes the notification. Snoozed threads and outstanding user
-requests defer delivery. Archived or settled threads stop receiving events.
-A successful send means T3 accepted the message. A crash before acknowledgment
-can cause duplicate delivery. Verify actual delivery with a mention and check
+requests defer delivery. Archived or settled threads stop receiving wakes.
+A successful send means T3 accepted the message. A crash right after a send can
+cause duplicate delivery. Verify actual delivery with a mention and check
 the reply in the chosen thread.
 
 ## Development
 
-Run `bun run check` for type checking and offline tests. The remote MCP
-transport was adapted from tilori-codex 0.5.1 under the [MIT license](LICENSE),
-and tool filtering matches the forbid-list in tilori-agy.
+Run `bun run check` for type checking, offline tests and the shared skills. Edit
+`tilori-setup` here. Edit the other three skills in tilori-agent, then update its
+commit in `package.json` and run `bun run skills:sync`. The remote MCP transport
+was adapted from tilori-codex 0.5.1 under the [MIT license](LICENSE).
