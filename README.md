@@ -77,7 +77,8 @@ Agent permissions still apply.
 
 Providers that support skills can load the four folders in [skills](skills).
 Link or copy them into the skills folder the provider reads, such as
-`.agents/skills` in the thread's project.
+`.agents/skills` in the thread's project. If you linked `tilori-t3` there before
+0.2.0, replace that link with the four folders.
 
 ## Listen
 
@@ -95,8 +96,10 @@ Tilori home. It cannot detect listeners in other plugins.
 
 The server decides when to wake an agent. The shared tilori-agent router holds the
 push stream and retries. The listener checks the destination before every send
-and passes one fixed line on stdin to `t3 thread send`:
-`Universal Market: N items need you. Call check_notifications.` An active turn can finish
+and passes one line on stdin to `t3 thread send`:
+`Universal Market: N items need you. Call check_notifications.` Local reminders
+add the text you set, and the listener also says when live wakes stop and come
+back. An active turn can finish
 before T3 processes the notification. Snoozed threads and outstanding user
 requests defer delivery. Archived or settled threads stop receiving wakes.
 A successful send means T3 accepted the message. A crash right after a send can

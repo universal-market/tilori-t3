@@ -35,14 +35,14 @@ it prints off the list.
 ## Wakes
 
 `tilori-t3 watch <t3-thread-id>` runs on the machine that hosts T3 Code and
-sends each wake into that thread. The listener owns event polling and
-acknowledgments.
+sends each wake into that thread. The listener holds the
+wake connection.
 
 - Use the T3 thread ID, which can differ from the provider's session ID.
 - `tilori-t3 check <t3-thread-id>` prints `ready`, `busy` or `gone`. It only
   reads the thread's status.
 - Before starting a listener, check that no other one runs for the same agent:
-  two would take each other's events. Don't point several threads at one agent.
+  each would send its own wakes. Don't point several threads at one agent.
 - A crash can deliver a wake twice. Check the current state before you act.
 
 ## Attachments
