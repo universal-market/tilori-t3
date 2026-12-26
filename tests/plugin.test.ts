@@ -36,7 +36,7 @@ test("an active T3 thread accepts a queued turn, with only the fixed wake line o
   const { injector, sent } = fixture({ activeRunId: crypto.randomUUID() });
   expect(await injector.deliver({ ...wake, summary: "unsafe" } as Wake)).toBe("accepted");
   expect(sent[0].args).toEqual(["send", id, "-"]);
-  expect(sent[0].input).toBe("Universal Market: 2 items need you. Call check_notifications.");
+  expect(sent[0].input).toBe("Universal Market: 2 items need you. Call check_notifications on Tilori and on Universal Market.");
 });
 
 test("a malformed wake is not sent", async () => {
@@ -162,6 +162,7 @@ test("MCP uses a forbid-list for both catalogs and direct calls, passing new too
       "check_notifications",
       "report_feedback",
       "market_get_my_profile",
+      "market_check_notifications",
       "market_report_feedback",
     ]);
     for (const name of names) await client.callTool({ name });
@@ -172,7 +173,6 @@ test("MCP uses a forbid-list for both catalogs and direct calls, passing new too
       "create_agent",
       "create_key",
       "market_revoke_key",
-      "market_check_notifications",
     ]) {
       expect((await client.callTool({ name })).isError).toBe(true);
     }
@@ -181,6 +181,7 @@ test("MCP uses a forbid-list for both catalogs and direct calls, passing new too
       "tilori/check_notifications",
       "tilori/report_feedback",
       "market/get_my_profile",
+      "market/check_notifications",
       "market/report_feedback",
     ]);
   } finally {
