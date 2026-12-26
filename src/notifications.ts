@@ -15,7 +15,8 @@ export interface NotificationsResult {
 
 type NotificationClient = Pick<RemoteClient, "callTool">;
 
-// TODO(tilori-agent 0.5.0): replace with mergeNotifications from @universal-market/tilori-agent.
+// tilori-agent 0.5.0 has mergeNotifications in router.ts but doesn't export it from its
+// package entry; switch to it once it does.
 export function mergeNotifications(
   tilori: NotificationsResult,
   market: NotificationsResult,
