@@ -14,8 +14,9 @@ import {
 } from "@universal-market/tilori-agent";
 import { fetchCatalog, fileCache, type CatalogCache } from "./catalog";
 import { requireThat, TiloriError } from "./errors";
-import { RemoteClient } from "./remote";
 import { createServer } from "./mcp";
+import { fetchNotifications } from "./notifications";
+import { RemoteClient } from "./remote";
 import { T3Injector } from "./t3";
 
 async function main() {
@@ -55,15 +56,17 @@ async function main() {
     await ready; // A wrong or unverifiable identity still ends the process.
     return;
   }
+  const marketClient = command === "notifications" ? connectMarket() : undefined;
   try {
     await verify();
     if (command === "notifications") {
-      const result = await client.callTool("check_notifications", { peek: args[0] === "--peek" });
+      const { result, note } = await fetchNotifications(client, marketClient, args[0] === "--peek");
+      if (note) console.error(note);
       console.log(JSON.stringify(result));
       return;
     }
   } finally {
-    await client.close();
+    await Promise.allSettled([client.close(), marketClient?.close()]);
   }
   const injector = new T3Injector(agent, thread ?? "");
   requireThat((await injector.inspect()) !== "gone", "INACTIVE_THREAD");
