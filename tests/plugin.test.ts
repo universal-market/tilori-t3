@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { Wake } from "@universal-market/tilori-agent";
+import { dispatchSnooze } from "../src/snooze";
 import { T3Injector } from "../src/t3";
 import { createServer } from "../src/mcp";
 
@@ -12,7 +13,8 @@ const wake: Wake = {
   action_required: 2,
 };
 
-function fixture(fields = {}, fail = false) {
+function fixture(fields = {}, fail = false, snoozeFails = false) {
+  const snoozes: string[][] = [];
   const sent: { args: string[]; input?: string }[] = [];
   const injector = new T3Injector(wake.agent, id, async (args, input) => {
     if (args[0] === "show") {
@@ -22,8 +24,12 @@ function fixture(fields = {}, fail = false) {
     sent.push({ args, input });
     if (fail) throw new Error("unreachable");
     return "";
+  }, async (...args) => {
+    expect(sent).toHaveLength(1); // T3 clears the snooze on send, so restore it after.
+    snoozes.push(args);
+    if (snoozeFails) throw new Error("refused");
   });
-  return { injector, sent };
+  return { injector, sent, snoozes };
 }
 
 test("an active T3 thread accepts a queued turn, with only the fixed wake line on stdin", async () => {
@@ -44,7 +50,8 @@ test("closed or paused threads, mismatched targets and send errors never acknowl
     { archived: true },
     { settled: true },
     { pendingRequestCount: 1 },
-    { snoozed: true },
+    { snoozed: true, settled: true },
+    { snoozed: true, pendingRequestCount: 1 },
     { threadId: "different" },
   ]) {
     const { injector, sent } = fixture(fields);
@@ -54,6 +61,66 @@ test("closed or paused threads, mismatched targets and send errors never acknowl
   expect(await fixture({}, true).injector.deliver(wake)).toBe("busy");
   expect(await fixture().injector.deliver({ ...wake, agent: "other" })).toBe("gone");
   expect(() => new T3Injector("example", "--help")).toThrow();
+});
+
+test("a snoozed thread still gets the wake and stays snoozed until the same time", async () => {
+  const snoozedUntil = new Date(Date.now() + 3_600_000).toISOString();
+  const { injector, sent, snoozes } = fixture({ snoozed: true, snoozedUntil });
+  expect(await injector.inspect()).toBe("ready");
+  expect(await injector.deliver(wake)).toBe("accepted");
+  expect(sent).toHaveLength(1);
+  expect(snoozes).toEqual([[id, snoozedUntil]]);
+});
+
+test("only a live snooze is restored, and a failed restore does not resend the wake", async () => {
+  const past = new Date(Date.now() - 1000).toISOString();
+  const future = new Date(Date.now() + 3_600_000).toISOString();
+  for (const fields of [{}, { snoozed: false, snoozedUntil: future }, { snoozed: true, snoozedUntil: past }]) {
+    const { injector, snoozes } = fixture(fields);
+    expect(await injector.deliver(wake)).toBe("accepted");
+    expect(snoozes).toHaveLength(0);
+  }
+  expect(await fixture({ snoozed: true, snoozedUntil: future }, false, true).injector.deliver(wake)).toBe("accepted");
+  const unsent = fixture({ snoozed: true, snoozedUntil: future }, true);
+  expect(await unsent.injector.deliver(wake)).toBe("busy");
+  expect(unsent.snoozes).toHaveLength(0);
+});
+
+test("the snooze command reports T3's answer, a refused connection and silence", async () => {
+  const until = "2030-01-01T00:00:00.000Z";
+  let reply: string | undefined;
+  const seen: any[] = [];
+  const server = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    fetch(request, server) {
+      if (request.headers.get("authorization") !== "Bearer good") return new Response("no", { status: 401 });
+      expect(new URL(request.url).searchParams.get("orchestrationProtocol")).toBe("2");
+      return server.upgrade(request) ? undefined : new Response("no", { status: 400 });
+    },
+    websocket: {
+      message(socket, data) {
+        seen.push(JSON.parse(String(data)));
+        if (reply) socket.send(JSON.stringify({ _tag: "Exit", requestId: "1", exit: { _tag: reply } }));
+      },
+    },
+  });
+  const origin = `http://127.0.0.1:${server.port}`;
+  try {
+    reply = "Success";
+    await dispatchSnooze(origin, "good", id, until);
+    expect(seen[0]).toMatchObject({
+      tag: "orchestration.dispatchCommand",
+      payload: { type: "thread.snooze", threadId: id, snoozedUntil: until },
+    });
+    reply = "Failure";
+    await expect(dispatchSnooze(origin, "good", id, until)).rejects.toThrow();
+    await expect(dispatchSnooze(origin, "bad", id, until)).rejects.toThrow();
+    reply = undefined;
+    await expect(dispatchSnooze(origin, "good", id, until, 100)).rejects.toThrow();
+  } finally {
+    server.stop(true);
+  }
 });
 
 test("MCP uses a forbid-list for both catalogs and direct calls, passing new tools through", async () => {
