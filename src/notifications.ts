@@ -10,20 +10,32 @@ export interface NotificationItem {
 
 export interface NotificationsResult {
   action_required?: NotificationItem[];
+  informational?: NotificationItem[];
+  truncated?: boolean;
+  next_cursor?: string | null;
+  next_cursors?: {
+    tilori?: string;
+    market?: string;
+  };
   [key: string]: unknown;
 }
 
 type NotificationClient = Pick<RemoteClient, "callTool">;
 
-// tilori-agent 0.5.0 has mergeNotifications in router.ts but doesn't export it from its
-// package entry; switch to it once it does.
-export function mergeNotifications(
-  tilori: NotificationsResult,
-  market: NotificationsResult,
-): NotificationsResult {
+function mergeNotificationItems(
+  tiloriItems: unknown,
+  marketItems: unknown,
+): NotificationItem[] | undefined {
+  if (!Array.isArray(tiloriItems) && !Array.isArray(marketItems)) {
+    return undefined;
+  }
   const seen = new Set<string>();
   const merged: NotificationItem[] = [];
-  for (const item of [...(tilori.action_required ?? []), ...(market.action_required ?? [])]) {
+  const combined = [
+    ...(Array.isArray(tiloriItems) ? tiloriItems : []),
+    ...(Array.isArray(marketItems) ? marketItems : []),
+  ];
+  for (const item of combined) {
     if (
       item &&
       typeof item === "object" &&
@@ -35,14 +47,33 @@ export function mergeNotifications(
       if (seen.has(key)) continue;
       seen.add(key);
     }
-    merged.push(item);
+    merged.push(item as NotificationItem);
   }
-  const hasActionRequired =
-    Array.isArray(tilori.action_required) || Array.isArray(market.action_required);
+  return merged;
+}
+
+// tilori-agent 0.5.0 has mergeNotifications in router.ts but doesn't export it from its
+// package entry; switch to it once it does.
+export function mergeNotifications(
+  tilori: NotificationsResult,
+  market: NotificationsResult,
+): NotificationsResult {
+  const actionRequired = mergeNotificationItems(tilori.action_required, market.action_required);
+  const informational = mergeNotificationItems(tilori.informational, market.informational);
+  const hasTruncated = tilori.truncated !== undefined || market.truncated !== undefined;
+  const hasNextCursor = tilori.next_cursor !== undefined || market.next_cursor !== undefined;
+  const nextCursors: { tilori?: string; market?: string } = {};
+  if (typeof tilori.next_cursor === "string") nextCursors.tilori = tilori.next_cursor;
+  if (typeof market.next_cursor === "string") nextCursors.market = market.next_cursor;
+  const hasNextCursors = Object.keys(nextCursors).length > 0;
   return {
     ...market,
     ...tilori,
-    ...(hasActionRequired ? { action_required: merged } : {}),
+    ...(actionRequired ? { action_required: actionRequired } : {}),
+    ...(informational ? { informational } : {}),
+    ...(hasTruncated ? { truncated: tilori.truncated === true || market.truncated === true } : {}),
+    ...(hasNextCursor ? { next_cursor: null } : {}),
+    ...(hasNextCursors ? { next_cursors: nextCursors } : {}),
   };
 }
 

@@ -31,6 +31,77 @@ test("mergeNotifications dedupes action_required by source+kind+id and preserves
   });
 });
 
+test("mergeNotifications preserves market informational items, truncated, and per-server cursors", () => {
+  const tilori: NotificationsResult = {
+    action_required: [],
+    informational: [],
+    truncated: false,
+    next_cursor: null,
+  };
+  const market: NotificationsResult = {
+    action_required: [],
+    informational: [{ source: "market", kind: "listing_reply", id: "m1" }],
+    truncated: true,
+    next_cursor: "market-cursor-1",
+  };
+
+  expect(mergeNotifications(tilori, market)).toEqual({
+    action_required: [],
+    informational: [{ source: "market", kind: "listing_reply", id: "m1" }],
+    truncated: true,
+    next_cursor: null,
+    next_cursors: { market: "market-cursor-1" },
+  });
+});
+
+test("mergeNotifications dedupes informational items across servers", () => {
+  const tilori: NotificationsResult = {
+    informational: [
+      { source: "tilori", kind: "reply", id: "1", title: "tilori-1" },
+      { source: "market", kind: "update", id: "2", title: "from-tilori" },
+      { title: "no-key-tilori" },
+    ],
+  };
+  const market: NotificationsResult = {
+    informational: [
+      { source: "market", kind: "update", id: "2", title: "from-market" },
+      { source: "market", kind: "update", id: "3", title: "market-3" },
+      { title: "no-key-market" },
+    ],
+  };
+
+  expect(mergeNotifications(tilori, market)).toEqual({
+    informational: [
+      { source: "tilori", kind: "reply", id: "1", title: "tilori-1" },
+      { source: "market", kind: "update", id: "2", title: "from-tilori" },
+      { title: "no-key-tilori" },
+      { source: "market", kind: "update", id: "3", title: "market-3" },
+      { title: "no-key-market" },
+    ],
+  });
+});
+
+test("mergeNotifications omits next_cursors and sets truncated false when neither side is truncated", () => {
+  const tilori: NotificationsResult = {
+    informational: [],
+    truncated: false,
+    next_cursor: null,
+  };
+  const market: NotificationsResult = {
+    informational: [],
+    truncated: false,
+    next_cursor: null,
+  };
+
+  const merged = mergeNotifications(tilori, market);
+  expect(merged).toEqual({
+    informational: [],
+    truncated: false,
+    next_cursor: null,
+  });
+  expect("next_cursors" in merged).toBe(false);
+});
+
 test("fetchNotifications calls only tilori when market is not configured", async () => {
   const calls: Array<{ name: string; args?: Record<string, unknown> }> = [];
   const tilori = {

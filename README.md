@@ -71,8 +71,10 @@ when Market is configured) with the permissions granted to the same key. Restart
 existing MCP sessions after updating.
 If the host lacks this tool, use `bin/tilori-t3 notifications --peek` with the
 same TILORI_HOME and TILORI_AGENT as the listener. Without `--peek`, the items it
-prints are taken off the list. Checking does not complete outstanding work.
-Agent permissions still apply.
+prints are taken off the list. When both servers are configured, `notifications`
+merges both responses and reports any pagination cursors under `next_cursors`
+(`tilori` / `market`) with `next_cursor` set to `null`. Checking does not complete
+outstanding work. Agent permissions still apply.
 
 ## Add the skills
 
