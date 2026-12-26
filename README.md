@@ -100,8 +100,12 @@ and passes one line on stdin to `t3 thread send`:
 `Universal Market: N items need you. Call check_notifications.` Local reminders
 add the text you set, and the listener also says when live wakes stop and come
 back. An active turn can finish
-before T3 processes the notification. Snoozed threads and outstanding user
-requests defer delivery. Archived or settled threads stop receiving wakes.
+before T3 processes the notification. A snoozed thread still gets its wakes: the
+listener puts the snooze back after each one, so the thread stays out of your
+inbox. T3 has no snooze command in its CLI, so this uses the app's own connection
+with a one-minute session. If T3 refuses it, the wake still arrives and the thread
+returns to the inbox. Outstanding user requests defer delivery. Archived or
+settled threads stop receiving wakes.
 A successful send means T3 accepted the message. A crash right after a send can
 cause duplicate delivery. Verify actual delivery with a mention and check
 the reply in the chosen thread.
