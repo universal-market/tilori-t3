@@ -35,7 +35,7 @@ function fixture(fields = {}, fail = false, snoozeFails = false) {
 test("an active T3 thread accepts a queued turn, with only the fixed wake line on stdin", async () => {
   const { injector, sent } = fixture({ activeRunId: crypto.randomUUID() });
   expect(await injector.deliver({ ...wake, summary: "unsafe" } as Wake)).toBe("accepted");
-  expect(sent[0].args).toEqual(["send", id, "-"]);
+  expect(sent[0].args).toEqual(["send", id, "-", "--json"]);
   expect(sent[0].input).toBe("Universal Market: 2 items need you. Call check_notifications on Tilori and on Universal Market.");
 });
 
@@ -84,6 +84,52 @@ test("only a live snooze is restored, and a failed restore does not resend the w
   const unsent = fixture({ snoozed: true, snoozedUntil: future }, true);
   expect(await unsent.injector.deliver(wake)).toBe("busy");
   expect(unsent.snoozes).toHaveLength(0);
+});
+
+test("a busy thread holds one queued wake, and loses no signal if it is cancelled", async () => {
+  const run = (n: number) => `run:thread:${id}:ordinal:${n}`;
+  const start = () => {
+    const t3 = { status: "running", activeRunId: run(1) as string | null, shown: [run(1)], sent: 0 };
+    const injector = new T3Injector(wake.agent, id, async (args) => {
+      if (args[0] === "show") {
+        const messages = args[3] === "0" ? [] : t3.shown.map((runId) => ({ role: "user", runId }));
+        return JSON.stringify({ thread: { threadId: id, ...t3 }, messages });
+      }
+      t3.sent++;
+      return JSON.stringify({ runId: run(t3.sent + 1), delivery: t3.activeRunId ? "queued" : "started" });
+    });
+    return { t3, deliver: (seq: number) => injector.deliver({ ...wake, seq }) };
+  };
+
+  const ran = start();
+  expect(await ran.deliver(1)).toBe("accepted");
+  expect(await ran.deliver(2)).toBe("busy");
+  expect(await ran.deliver(3)).toBe("busy");
+  Object.assign(ran.t3, { status: "queued", activeRunId: null }); // Between the two runs.
+  expect(await ran.deliver(3)).toBe("busy");
+  expect(ran.t3.sent).toBe(1);
+  Object.assign(ran.t3, { status: "running", activeRunId: run(2), shown: [run(1), run(2)] });
+  expect(await ran.deliver(3)).toBe("accepted"); // Held before the check began, so covered by it.
+  expect(ran.t3.sent).toBe(1);
+  expect(await ran.deliver(4)).toBe("accepted"); // New since then: one more may queue.
+  expect(await ran.deliver(5)).toBe("busy");
+  expect(ran.t3.sent).toBe(2);
+
+  const finished = start();
+  await finished.deliver(1);
+  await finished.deliver(2);
+  Object.assign(finished.t3, { status: "completed", activeRunId: null, shown: [run(1), run(2)] });
+  expect(await finished.deliver(2)).toBe("accepted");
+  expect(finished.t3.sent).toBe(1);
+
+  for (const after of [{ status: "completed", activeRunId: null }, { activeRunId: run(3) }]) {
+    const cancelled = start();
+    await cancelled.deliver(1);
+    await cancelled.deliver(2);
+    Object.assign(cancelled.t3, after);
+    expect(await cancelled.deliver(2)).toBe("accepted");
+    expect(cancelled.t3.sent).toBe(2);
+  }
 });
 
 test("the snooze command reports T3's answer, a refused connection and silence", async () => {
@@ -199,7 +245,7 @@ test("CLI thread IDs keep their mcp: prefix on inspection and delivery", async (
     return JSON.stringify({ thread: { threadId: target } });
   });
   expect(await injector.deliver(wake)).toBe("accepted");
-  expect(calls).toEqual([["show", target, "--messages", "0", "--json"], ["send", target, "-"]]);
+  expect(calls).toEqual([["show", target, "--messages", "0", "--json"], ["send", target, "-", "--json"]]);
   for (const invalid of ["mcp:--help", "mcp:", "mcp:mcp:" + id, "other:" + id, "mcp:launch:" + id, launched + "0", launched + "\n"]) {
     expect(() => new T3Injector(wake.agent, invalid)).toThrow();
   }

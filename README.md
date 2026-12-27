@@ -109,6 +109,9 @@ inbox. T3 has no snooze command in its CLI, so this uses the app's own connectio
 with a one-minute session. If T3 refuses it, the wake still arrives and the thread
 returns to the inbox. Outstanding user requests defer delivery. Archived or
 settled threads stop receiving wakes.
+While an agent is busy, at most one wake waits in its T3 queue. Later signals are
+held until it starts, because its notification check also finds them. If you
+delete the queued wake, the held one is sent.
 A successful send means T3 accepted the message. A crash right after a send can
 cause duplicate delivery. Verify actual delivery with a mention and check
 the reply in the chosen thread.
