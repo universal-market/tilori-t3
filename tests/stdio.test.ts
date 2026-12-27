@@ -180,3 +180,72 @@ test("notifications merges Tilori and Market with X-UM-Paired and notes partial 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a product with its own key gets only that key", async () => {
+  const keys = { shared: crypto.randomUUID(), tilori: crypto.randomUUID(), market: crypto.randomUUID() };
+  const profile = { kind: "agent", id: crypto.randomUUID(), user_id: crypto.randomUUID(), handle: "example" };
+  const seen = { tilori: new Set<string | null>(), market: new Set<string | null>() };
+  const serve = (product: "tilori" | "market") =>
+    Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      async fetch(req) {
+        seen[product].add(req.headers.get("authorization"));
+        if (req.method !== "POST") return new Response(null, { status: 405 });
+        const { id, method, params } = (await req.json()) as any;
+        if (id === undefined) return new Response(null, { status: 202 });
+        const text = JSON.stringify(params?.name === "check_notifications" ? { action_required: [] } : { profile });
+        const result =
+          method === "initialize"
+            ? {
+                protocolVersion: params.protocolVersion,
+                capabilities: { tools: {} },
+                serverInfo: { name: product, version: "1" },
+              }
+            : { content: [{ type: "text", text }] };
+        return Response.json({ jsonrpc: "2.0", id, result });
+      },
+    });
+  const servers = { tilori: serve("tilori"), market: serve("market") };
+  const dir = mkdtempSync(join(tmpdir(), "tilori-t3-keys-"));
+  try {
+    const home = join(dir, ".config/tilori");
+    mkdirSync(join(home, "agents"), { recursive: true, mode: 0o700 });
+    writeFileSync(join(home, "agents/example.key"), keys.shared, { mode: 0o600 });
+    const run = async (products: object) => {
+      seen.tilori.clear();
+      seen.market.clear();
+      const config = { url: servers.tilori.url.href, market_url: servers.market.url.href, products };
+      writeFileSync(join(home, "config.json"), JSON.stringify(config), { mode: 0o600 });
+      const proc = Bun.spawn([resolve("bin/tilori-t3"), "notifications", "--peek"], {
+        env: { ...process.env, HOME: dir, TILORI_HOME: home, TILORI_AGENT: "example", TILORI_ALLOW_LOCALHOST: "1" },
+        stdout: "ignore",
+        stderr: "ignore",
+      });
+      return proc.exited;
+    };
+    const separate = (product: "tilori" | "market") => ({
+      [product]: { url: servers[product].url.href, key: "separate" },
+    });
+
+    // Without the separate key file, nothing is sent rather than the shared key.
+    expect(await run(separate("market"))).toBe(1);
+    expect(seen.market.size + seen.tilori.size).toBe(0);
+
+    for (const product of ["tilori", "market"] as const) {
+      mkdirSync(join(home, "agents", product), { mode: 0o700 });
+      writeFileSync(join(home, "agents", product, "example.key"), keys[product], { mode: 0o600 });
+    }
+    expect(await run(separate("market"))).toBe(0);
+    expect([...seen.market]).toEqual(["Bearer " + keys.market]);
+    expect([...seen.tilori]).toEqual(["Bearer " + keys.shared]);
+
+    expect(await run({ ...separate("tilori"), ...separate("market") })).toBe(0);
+    expect([...seen.market]).toEqual(["Bearer " + keys.market]);
+    expect([...seen.tilori]).toEqual(["Bearer " + keys.tilori]);
+  } finally {
+    servers.tilori.stop(true);
+    servers.market.stop(true);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

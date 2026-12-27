@@ -43,11 +43,16 @@ async function main() {
   const agent = validateHandle(resolveAgent(config) ?? "");
   const url = keyUrl(config);
   const market = marketKeyUrl(config);
-  const key = readKey(agent);
+  // A product set up with its own key never falls back to the shared one.
+  const keyFor = (product: "tilori" | "market") =>
+    readKey(agent, config.products?.[product]?.key === "separate" ? product : undefined);
+  const key = keyFor("tilori");
+  const marketKey = market ? keyFor("market") : "";
+  const handle = validateHandle(config.products?.tilori?.agent ?? agent);
   const client = new RemoteClient(url.href, key);
-  const verify = async () => requireThat((await client.getProfile()).handle === agent, "PROFILE_MISMATCH");
+  const verify = async () => requireThat((await client.getProfile()).handle === handle, "PROFILE_MISMATCH");
   const connectMarket = () =>
-    market ? new RemoteClient(market.href, key, fetch, { "X-UM-Paired": "1" }) : undefined;
+    market ? new RemoteClient(market.href, marketKey, fetch, { "X-UM-Paired": "1" }) : undefined;
   const cache = fileCache(agent, [url.href, market?.href ?? ""]);
   if (command === "mcp") {
     const ready = verify();
