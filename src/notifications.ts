@@ -52,8 +52,8 @@ function mergeNotificationItems(
   return merged;
 }
 
-// tilori-agent 0.5.0 has mergeNotifications in router.ts but doesn't export it from its
-// package entry; switch to it once it does.
+// tilori-agent exports its own mergeNotifications; this one also keeps Market's
+// informational items, truncated flag and cursor.
 export function mergeNotifications(
   tilori: NotificationsResult,
   market: NotificationsResult,

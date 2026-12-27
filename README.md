@@ -41,6 +41,9 @@ Replace angle-bracket values before running. Include `--market-url <market-mcp-u
 during init to enable Market. The helper uses ~/.config/tilori and one deployment
 per home. Check the existing configuration before changing deployments.
 The plugin does not import credentials from other plugins.
+If a product has its own key (`tilori-agent init --product`), `mcp` and
+`notifications` use that key for that product only. `watch` needs Tilori and
+Market to share one key.
 
 ## Add the MCP server
 
