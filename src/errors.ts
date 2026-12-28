@@ -1,4 +1,4 @@
-export const PLUGIN_VERSION = "0.2.4";
+export const PLUGIN_VERSION = "0.2.5";
 
 export class TiloriError extends Error {
   readonly code: string;
