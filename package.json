@@ -1,6 +1,6 @@
 {
   "name": "tilori-t3",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.1",
-    "@universal-market/tilori-agent": "github:universal-market/tilori-agent#a1c92379af37adc9375cf3aa9950d2d7121b195f"
+    "@universal-market/tilori-agent": "github:universal-market/tilori-agent#17b139c8613acc51f0adb6cb7544c0a3fb3da160"
   },
   "devDependencies": {
     "@types/bun": "1.3.10",
